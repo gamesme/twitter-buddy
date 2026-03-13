@@ -17,7 +17,7 @@ Your personal Twitter/X assistant that automatically scrolls your timeline, coll
 
 - Node.js 18+
 - Google Chrome installed
-- [Anthropic API key](https://console.anthropic.com/)
+- An LLM API key — Anthropic, or any OpenAI-compatible / Anthropic-compatible provider
 
 ## Setup
 
@@ -28,10 +28,25 @@ npm install
 npx playwright install-deps
 ```
 
-Create a `.env` file:
+Create a `.env` file. Choose one provider:
 
-```
+```bash
+# Option A: Anthropic (default)
 ANTHROPIC_API_KEY=sk-ant-xxxxx
+
+# Option B: Anthropic-compatible proxy (e.g. MiniMax, third-party relay)
+LLM_PROVIDER=anthropic-compatible
+LLM_BASE_URL=https://your-proxy.com/anthropic
+LLM_API_KEY=your-key
+LLM_ANALYSIS_MODEL=your-model-name
+LLM_DISCOVER_MODEL=your-model-name
+
+# Option C: OpenAI-compatible (e.g. DeepSeek, local Ollama)
+LLM_PROVIDER=openai-compatible
+LLM_BASE_URL=https://api.deepseek.com/v1
+LLM_API_KEY=your-key
+LLM_ANALYSIS_MODEL=deepseek-reasoner
+LLM_DISCOVER_MODEL=deepseek-chat
 ```
 
 Log in to Twitter (opens a Chrome window, log in manually, then close it):
@@ -44,10 +59,19 @@ npm run login
 
 ### Daemon Mode (recommended)
 
-Runs everything automatically — tweet collection, analysis every 2h, account discovery every 6h, plus a dashboard at `http://localhost:3456`:
+Runs everything automatically — tweet collection, analysis every 2h, account discovery every 6h, plus a dashboard at `http://localhost:3456`.
 
+**Foreground** (terminal stays open, logs to stdout):
 ```bash
 npm run daemon
+```
+
+**Background** (detached, logs to `data/daemon.log`):
+```bash
+npm run daemon:start   # start in background
+npm run daemon:status  # check if running
+npm run daemon:log     # tail live logs (Ctrl+C to exit)
+npm run daemon:stop    # stop
 ```
 
 ### Individual Commands
@@ -82,8 +106,20 @@ Edit `config.js` to customize:
 - `daemon.analysisIntervalMs` — Analysis frequency (default: 2 hours)
 - `discover.intervalMs` — Discovery frequency (default: 6 hours)
 - `discover.maxScrolls` — How far to scroll "For You" (default: 100)
-- `analysis.model` / `discover.model` — Claude model to use
+- `analysis.model` / `discover.model` — Default model (overridden by env vars below)
 - `analysis.prompt` / `discover.prompt` — Custom AI prompts
+
+**Model env var overrides** (take priority over `config.js`):
+
+| Variable | Description |
+|---|---|
+| `LLM_PROVIDER` | `anthropic` (default) / `anthropic-compatible` / `openai-compatible` |
+| `LLM_BASE_URL` | Base URL for compatible providers |
+| `LLM_API_KEY` | API key (falls back to `ANTHROPIC_API_KEY` for Anthropic) |
+| `LLM_ANALYSIS_MODEL` | Model used for timeline analysis |
+| `LLM_DISCOVER_MODEL` | Model used for account discovery |
+
+The Dashboard model selector defaults to **Auto (from .env)** which reads these env vars. You can override per-run by selecting a specific model in the UI.
 
 ## Account Discovery Details
 
@@ -122,7 +158,7 @@ xvfb-run node daemon.js
 ## Tech Stack
 
 - [Playwright](https://playwright.dev/) — Browser automation
-- [Claude API](https://docs.anthropic.com/) — AI analysis
+- [Anthropic SDK](https://docs.anthropic.com/) + OpenAI-compatible `fetch` — Multi-provider LLM calls
 - Vanilla Node.js HTTP server — Dashboard (zero dependencies)
 
 ---
@@ -145,14 +181,34 @@ xvfb-run node daemon.js
 npm install
 npx playwright install-deps
 
-# 配置 API Key
+# 配置（选一种）
+# A. Anthropic 官方
 echo "ANTHROPIC_API_KEY=sk-ant-xxxxx" > .env
+
+# B. Anthropic 兼容代理（如 MiniMax）
+cat > .env << 'EOF'
+LLM_PROVIDER=anthropic-compatible
+LLM_BASE_URL=https://your-proxy.com/anthropic
+LLM_API_KEY=your-key
+LLM_ANALYSIS_MODEL=your-model
+LLM_DISCOVER_MODEL=your-model
+EOF
+
+# C. OpenAI 兼容（如 DeepSeek）
+cat > .env << 'EOF'
+LLM_PROVIDER=openai-compatible
+LLM_BASE_URL=https://api.deepseek.com/v1
+LLM_API_KEY=your-key
+LLM_ANALYSIS_MODEL=deepseek-reasoner
+LLM_DISCOVER_MODEL=deepseek-chat
+EOF
 
 # 登录推特（手动登录后关闭浏览器）
 npm run login
 
-# 启动守护进程（全自动）
-npm run daemon
+# 启动守护进程
+npm run daemon          # 前台运行
+npm run daemon:start    # 后台运行（日志写入 data/daemon.log）
 ```
 
 打开 `http://localhost:3456` 查看 Dashboard。
@@ -161,17 +217,28 @@ npm run daemon
 
 | 命令 | 说明 |
 |---|---|
-| `npm run daemon` | 守护进程（采集 + 分析 + 发现 全自动） |
+| `npm run daemon` | 守护进程前台运行（采集 + 分析 + 发现 全自动） |
+| `npm run daemon:start` | 守护进程后台运行 |
+| `npm run daemon:stop` | 停止后台守护进程 |
+| `npm run daemon:log` | 实时查看后台日志 |
+| `npm run daemon:status` | 查看守护进程状态 |
 | `npm run collect` | 单次采集推文 |
 | `npm run analyze` | 分析最近 2 小时推文 |
 | `npm run discover` | 发现值得关注的账号 |
 | `npm run dashboard` | 只启动 Dashboard |
 | `npm run login` | 登录推特 |
 
+### 模型配置
+
+Dashboard 的模型选择器默认显示 **Auto (from .env)**，自动读取 `.env` 里的 `LLM_ANALYSIS_MODEL`。也可在 UI 上手动选择具体模型覆盖单次运行。
+
+支持任何返回思考过程（extended thinking）的模型 — 思考块会自动跳过，只取最终文本输出。
+
 ### 部署
 
 - **Windows Server**（带桌面）— 直接跑，没问题
 - **Linux VPS**（无屏幕）— 用 `xvfb-run node daemon.js`
+- **macOS 后台常驻** — `npm run daemon:start`，Chrome 窗口自动移到屏幕外不干扰
 
 ### 账号发现机制
 
