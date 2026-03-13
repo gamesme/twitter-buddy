@@ -1,7 +1,7 @@
 const fs = require("fs");
 const path = require("path");
 const config = require("./config");
-const { launchBrowser, collectTweets, saveTweets, log } = require("./collect-timeline");
+const { launchBrowser, collectTweets, saveTweets, log, acquireBrowserLock, releaseBrowserLock } = require("./collect-timeline");
 const { callLLM, getProvider, resolveModel } = require("./llm");
 
 // ========== 用户评分系统 ==========
@@ -334,19 +334,25 @@ async function checkFollowOnProfile(page, handle) {
       await page.waitForTimeout(2000);
     }
 
-    const result = await page.evaluate(() => {
-      if (document.querySelector('[data-testid$="-unfollow"]')) return true;
-      if (document.querySelector('[data-testid$="-follow"]')) return false;
-      if (document.querySelector('[aria-label^="Following @"], [aria-label^="正在关注"], [aria-label^="Unfollow @"], [aria-label^="取消关注"]')) return true;
-      if (document.querySelector('[aria-label^="Follow @"], [aria-label^="关注 @"], [aria-label^="关注@"]')) return false;
-      const btns = document.querySelectorAll('[role="button"], button');
+    const result = await page.evaluate((h) => {
+      // 1. 精确匹配该用户的 testid（避免侧边栏推荐按钮干扰）
+      if (document.querySelector('[data-testid="' + h + '-unfollow"]')) return true;
+      if (document.querySelector('[data-testid="' + h + '-follow"]')) return false;
+      // 2. aria-label 兜底（含 handle，已足够特定）
+      if (document.querySelector('[aria-label^="Following @"],[aria-label^="正在关注"],[aria-label^="Unfollow @"],[aria-label^="取消关注"]')) return true;
+      if (document.querySelector('[aria-label^="Follow @"],[aria-label^="关注 @"],[aria-label^="关注@"]')) return false;
+      // 3. 文本兜底：仅在 Profile Header 容器内搜索，不扫全局
+      const header = document.querySelector('[data-testid="UserProfileHeader_Items"]') ||
+                     document.querySelector('[data-testid="userActions"]');
+      if (!header) return null;
+      const btns = header.querySelectorAll('[role="button"], button');
       for (const btn of btns) {
         const text = btn.textContent.trim();
         if (/^Following$|^正在关注$/.test(text)) return true;
         if (/^Follow$|^关注$/.test(text)) return false;
       }
       return null;
-    });
+    }, handle);
     return result;
   } catch {
     return null;
@@ -579,6 +585,10 @@ async function analyzeForDiscover(tweets) {
  * 完整的发现流程：启动浏览器 → 采集 For You → LLM 分析
  */
 async function runDiscover(options = {}) {
+  if (!acquireBrowserLock()) {
+    log("[discover] Browser already in use, skipping discover.");
+    throw new Error("Browser already in use");
+  }
   log("=== Starting account discovery ===");
 
   const maxScrolls = options.maxScrolls || config.discover.maxScrolls;
@@ -614,9 +624,10 @@ async function runDiscover(options = {}) {
     return analysisResult;
   } catch (err) {
     log(`[discover] Error: ${err.message}`);
-    return null;
+    throw err;
   } finally {
     await browser.close();
+    releaseBrowserLock();
   }
 }
 

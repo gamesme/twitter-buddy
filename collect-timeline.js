@@ -331,8 +331,27 @@ function saveTweets(tweets, outputDir) {
   return savedFiles[0] || null;
 }
 
-// 导出供 daemon.js 使用
-module.exports = { launchBrowser, navigateToTimeline, collectTweets, saveTweets, log };
+// ========== 浏览器并发锁 ==========
+// 防止 daemon 采集循环与 dashboard "Run Now" 同时打开同一 Chrome Profile
+
+let _browserRunning = false;
+
+function acquireBrowserLock() {
+  if (_browserRunning) return false;
+  _browserRunning = true;
+  return true;
+}
+
+function releaseBrowserLock() {
+  _browserRunning = false;
+}
+
+function isBrowserRunning() {
+  return _browserRunning;
+}
+
+// 导出供 daemon.js / discover.js 使用
+module.exports = { launchBrowser, navigateToTimeline, collectTweets, saveTweets, log, acquireBrowserLock, releaseBrowserLock, isBrowserRunning };
 
 // CLI 模式：直接运行
 if (require.main === module) {

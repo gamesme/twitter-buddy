@@ -1,6 +1,6 @@
 const fs = require("fs");
 const config = require("./config");
-const { launchBrowser, navigateToTimeline, collectTweets, saveTweets, log } = require("./collect-timeline");
+const { launchBrowser, navigateToTimeline, collectTweets, saveTweets, log, acquireBrowserLock, releaseBrowserLock } = require("./collect-timeline");
 const { runDiscover } = require("./discover");
 
 const rand = (min, max) => Math.floor(Math.random() * (max - min + 1)) + min;
@@ -29,6 +29,10 @@ function saveState(state) {
 // ========== 单次采集 ==========
 
 async function runCollection(state) {
+  if (!acquireBrowserLock()) {
+    log("Browser already in use, skipping collection cycle.");
+    return state;
+  }
   log("=== Starting collection cycle ===");
 
   const browser = await launchBrowser();
@@ -72,6 +76,7 @@ async function runCollection(state) {
     log(`Collection error: ${err.message}`);
   } finally {
     await browser.close();
+    releaseBrowserLock();
   }
 
   return state;

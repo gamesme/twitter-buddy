@@ -173,6 +173,7 @@ const DASHBOARD_HTML = `<!DOCTYPE html>
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
 <title>Twitter Timeline Dashboard</title>
 <script src="https://cdn.jsdelivr.net/npm/marked/marked.min.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/dompurify@3/dist/purify.min.js"></script>
 <script src="https://cdn.jsdelivr.net/npm/chart.js@4/dist/chart.umd.min.js"></script>
 <style>
   * { margin: 0; padding: 0; box-sizing: border-box; }
@@ -301,6 +302,10 @@ const DASHBOARD_HTML = `<!DOCTYPE html>
   <div class="toast" id="toast"></div>
 
 <script>
+  function esc(s) {
+    if (s == null) return '';
+    return String(s).replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;').replace(/"/g,'&quot;');
+  }
   let currentView = 'analyses';
   let isExpanded = false;
 
@@ -415,7 +420,7 @@ const DASHBOARD_HTML = `<!DOCTYPE html>
     if (el) el.classList.add('active');
     const res = await fetch('/api/analysis/' + encodeURIComponent(filename));
     const md = await res.text();
-    const html = marked.parse(md);
+    const html = DOMPurify.sanitize(marked.parse(md));
     document.getElementById('content-header').style.display = 'flex';
     document.getElementById('content-title').textContent = filename;
     document.getElementById('content-area').innerHTML = '<div class="md-content">' + html + '</div>';
@@ -451,7 +456,7 @@ const DASHBOARD_HTML = `<!DOCTYPE html>
     if (el) el.classList.add('active');
     const res = await fetch('/api/discover/' + encodeURIComponent(filename));
     const md = await res.text();
-    const html = marked.parse(md);
+    const html = DOMPurify.sanitize(marked.parse(md));
     document.getElementById('content-header').style.display = 'flex';
     document.getElementById('content-title').textContent = filename;
     document.getElementById('content-area').innerHTML = '<div class="md-content">' + html + '</div>';
@@ -495,12 +500,12 @@ const DASHBOARD_HTML = `<!DOCTYPE html>
       const lastReason = d.history && d.history.length > 0 ? d.history[d.history.length - 1].reason : '';
       const lastDelta = d.history && d.history.length > 0 ? d.history[d.history.length - 1].delta : 0;
       const deltaStr = lastDelta > 0 ? '+' + lastDelta : lastDelta;
-      const xUrl = 'https://x.com/' + user.replace('@', '');
+      const xUrl = 'https://x.com/' + encodeURIComponent(user.replace('@', ''));
       return '<tr>' +
-        '<td style="padding:8px 12px"><a href="' + xUrl + '" target="_blank" style="color:#1d9bf0;text-decoration:none">' + user + '</a></td>' +
+        '<td style="padding:8px 12px"><a href="' + esc(xUrl) + '" target="_blank" style="color:#1d9bf0;text-decoration:none">' + esc(user) + '</a></td>' +
         '<td style="padding:8px 12px;color:' + scoreColor + ';font-weight:700;font-size:16px;text-align:center">' + d.score + '</td>' +
         '<td style="padding:8px 12px;text-align:center;color:#71767b">' + d.appearances + '</td>' +
-        '<td style="padding:8px 12px;color:#71767b;font-size:13px">' + deltaStr + ' · ' + lastReason + '</td>' +
+        '<td style="padding:8px 12px;color:#71767b;font-size:13px">' + esc(deltaStr) + ' · ' + esc(lastReason) + '</td>' +
         '<td style="padding:8px 12px;color:#71767b;font-size:12px">' + toUTC8(d.lastSeen).slice(5, 16) + '</td>' +
         '</tr>';
     }).join('');
