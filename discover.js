@@ -35,6 +35,7 @@ function saveUserScores(scores) {
  * 寻找 ```json:scores ... ``` 代码块
  */
 function parseScoresFromAnalysis(analysisText) {
+  if (!analysisText) return [];
   // 匹配 ```json:scores ... ``` 或 ```json ... ```
   const patterns = [
     /```json:scores\s*\n([\s\S]*?)```/,
@@ -521,6 +522,10 @@ async function analyzeForDiscover(tweets) {
     [{ role: "user", content: userContent }],
     discoverMaxTokens,
   );
+
+  if (!analysisText) {
+    throw new Error("LLM returned empty response");
+  }
 
   // 解析 LLM 输出中的评分
   const newScoreDeltas = parseScoresFromAnalysis(analysisText);
