@@ -749,6 +749,12 @@ const server = http.createServer((req, res) => {
           res.writeHead(200, { "Content-Type": "application/json" });
           res.end(JSON.stringify({ error: "No tweets found in this time range" }));
         } else {
+          // 更新 state 的 lastAnalysisTime，让 daemon 下一轮能感知到手动触发
+          try {
+            const stateData = JSON.parse(fs.readFileSync(config.stateFile, "utf-8"));
+            stateData.lastAnalysisTime = new Date().toISOString();
+            fs.writeFileSync(config.stateFile, JSON.stringify(stateData, null, 2), "utf-8");
+          } catch {}
           res.writeHead(200, { "Content-Type": "application/json" });
           res.end(JSON.stringify({
             filename: path.basename(result.filepath),

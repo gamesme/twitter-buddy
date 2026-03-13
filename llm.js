@@ -44,7 +44,14 @@ async function callLLM(model, messages, maxTokens) {
     const Anthropic = require("@anthropic-ai/sdk");
     const client = new Anthropic({ apiKey: process.env.ANTHROPIC_API_KEY });
     const message = await client.messages.create({ model, max_tokens: maxTokens, messages });
-    return message.content[0].text;
+    // Skip thinking/reasoning blocks; find the first text block
+    const textBlock = message.content?.find(b => b.type === "text" && b.text != null);
+    if (textBlock) return textBlock.text;
+    throw new Error(
+      `anthropic: cannot extract text from response.\n` +
+      `  content[0] = ${JSON.stringify(message.content?.[0])}\n` +
+      `  stop_reason = ${message.stop_reason}`
+    );
   }
 
   if (provider === "anthropic-compatible") {

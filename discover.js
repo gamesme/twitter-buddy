@@ -339,9 +339,9 @@ async function checkFollowOnProfile(page, handle) {
       // 1. 精确匹配该用户的 testid（避免侧边栏推荐按钮干扰）
       if (document.querySelector('[data-testid="' + h + '-unfollow"]')) return true;
       if (document.querySelector('[data-testid="' + h + '-follow"]')) return false;
-      // 2. aria-label 兜底（含 handle，已足够特定）
-      if (document.querySelector('[aria-label^="Following @"],[aria-label^="正在关注"],[aria-label^="Unfollow @"],[aria-label^="取消关注"]')) return true;
-      if (document.querySelector('[aria-label^="Follow @"],[aria-label^="关注 @"],[aria-label^="关注@"]')) return false;
+      // 2. aria-label 兜底（英文精确含 handle，避免侧边栏推荐按钮污染）
+      if (document.querySelector('[aria-label="Following @' + h + '"],[aria-label="Unfollow @' + h + '"]')) return true;
+      if (document.querySelector('[aria-label="Follow @' + h + '"]')) return false;
       // 3. 文本兜底：仅在 Profile Header 容器内搜索，不扫全局
       const header = document.querySelector('[data-testid="UserProfileHeader_Items"]') ||
                      document.querySelector('[data-testid="userActions"]');

@@ -77,7 +77,15 @@ const EXTRACT_ALL_FN = `
 /**
  * 启动浏览器（带反检测）
  */
-async function launchBrowser(chromeDataDir) {
+async function launchBrowser(chromeDataDir, { visible = false } = {}) {
+  const args = [
+    "--disable-blink-features=AutomationControlled",
+    "--no-first-run",
+    "--no-default-browser-check",
+  ];
+  // Move window off-screen for background daemon use; keep on-screen for login
+  if (!visible) args.push("--window-position=-32000,-32000");
+
   const browser = await chromium.launchPersistentContext(
     chromeDataDir || config.chromeDataDir,
     {
@@ -85,12 +93,7 @@ async function launchBrowser(chromeDataDir) {
       headless: false,
       viewport: { width: 1280, height: 800 },
       ignoreDefaultArgs: ["--enable-automation"],
-      args: [
-        "--disable-blink-features=AutomationControlled",
-        "--no-first-run",
-        "--no-default-browser-check",
-        "--window-position=-32000,-32000",
-      ],
+      args,
     }
   );
   await browser.addInitScript(() => {
@@ -367,7 +370,7 @@ if (require.main === module) {
   }
 
   (async () => {
-    const browser = await launchBrowser();
+    const browser = await launchBrowser(undefined, { visible: loginMode });
     const page = browser.pages()[0] || (await browser.newPage());
 
     if (loginMode) {

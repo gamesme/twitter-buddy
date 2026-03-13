@@ -105,9 +105,6 @@ async function main() {
     log("First run, no previous state.");
   }
 
-  let lastAnalysisTime = state.lastAnalysisTime ? new Date(state.lastAnalysisTime).getTime() : 0;
-  let lastDiscoverTime = state.lastDiscoverTime ? new Date(state.lastDiscoverTime).getTime() : 0;
-
   // 优雅退出
   let running = true;
   process.on("SIGINT", () => {
@@ -122,13 +119,20 @@ async function main() {
     // 采集
     state = await runCollection(state);
 
+    // 从磁盘刷新时间戳，确保 Dashboard 手动触发的操作能同步到调度状态
+    try {
+      const fresh = loadState();
+      if (fresh.lastAnalysisTime) state.lastAnalysisTime = fresh.lastAnalysisTime;
+      if (fresh.lastDiscoverTime) state.lastDiscoverTime = fresh.lastDiscoverTime;
+    } catch {}
+
     // 检查是否需要触发分析
+    const lastAnalysisTime = state.lastAnalysisTime ? new Date(state.lastAnalysisTime).getTime() : 0;
     if (Date.now() - lastAnalysisTime >= config.daemon.analysisIntervalMs) {
       log("=== Triggering LLM analysis ===");
       try {
         const { runAnalysis } = require("./analyze");
         await runAnalysis();
-        lastAnalysisTime = Date.now();
         state.lastAnalysisTime = new Date().toISOString();
         saveState(state);
       } catch (err) {
@@ -137,11 +141,11 @@ async function main() {
     }
 
     // 检查是否需要触发账号发现
+    const lastDiscoverTime = state.lastDiscoverTime ? new Date(state.lastDiscoverTime).getTime() : 0;
     if (Date.now() - lastDiscoverTime >= config.discover.intervalMs) {
       log("=== Triggering account discovery ===");
       try {
         await runDiscover();
-        lastDiscoverTime = Date.now();
         state.lastDiscoverTime = new Date().toISOString();
         saveState(state);
       } catch (err) {
