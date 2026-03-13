@@ -53,7 +53,18 @@ async function callLLM(model, messages, maxTokens) {
     if (!baseURL) throw new Error("LLM_BASE_URL is required for anthropic-compatible provider");
     const client = new Anthropic({ apiKey: getApiKey(), baseURL });
     const message = await client.messages.create({ model, max_tokens: maxTokens, messages });
-    return message.content[0].text;
+    // Standard Anthropic format
+    const block = message.content?.[0];
+    if (block?.text != null) return block.text;
+    // Some compatible proxies return content as a plain string
+    if (typeof message.content === "string") return message.content;
+    // Surface actual structure so the user can diagnose format mismatches
+    throw new Error(
+      `anthropic-compatible: cannot extract text from response.\n` +
+      `  content[0] = ${JSON.stringify(block)}\n` +
+      `  stop_reason = ${message.stop_reason}\n` +
+      `  Full message keys: ${Object.keys(message || {}).join(", ")}`
+    );
   }
 
   if (provider === "openai-compatible") {

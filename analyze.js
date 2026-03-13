@@ -100,6 +100,10 @@ async function runAnalysis(hoursAgo, model) {
     config.analysis.maxTokens,
   );
 
+  if (!analysisText) {
+    throw new Error("LLM returned empty response");
+  }
+
   // 保存分析结果
   fs.mkdirSync(config.analysisDir, { recursive: true });
   const now = new Date(Date.now() + 8 * 60 * 60 * 1000);
@@ -116,8 +120,6 @@ async function runAnalysis(hoursAgo, model) {
   fs.writeFileSync(filepath, header + analysisText, "utf-8");
 
   log(`Analysis saved to ${filepath}`);
-  console.log("\n" + analysisText + "\n");
-
   return { filepath, analysis: analysisText, tweetCount: tweets.length };
 }
 
