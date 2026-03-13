@@ -1,6 +1,23 @@
+# Dependencies
 node_modules/
+
+# Environment / secrets
 .env
-.chrome-profile/
+.env.local
+
+# Runtime data
 data/
+.chrome-profile/
+
+# OS
+.DS_Store
+Thumbs.db
+
+# Editor
+.vscode/
+.idea/
+
+# Misc
 .claude/
 *.zip
+*.log

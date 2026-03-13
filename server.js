@@ -274,12 +274,14 @@ const DASHBOARD_HTML = `<!DOCTYPE html>
       <input class="custom-hours" id="custom-hours" type="number" min="1" max="720" placeholder="h" title="Custom hours">
       <button class="analyze-btn" onclick="runAnalyze(null)">Go</button>
       <span class="label" style="margin-left:12px">Model:</span>
-      <select class="model-select" id="model-select">
+      <select class="model-select" id="model-select" onchange="onModelSelectChange()">
         <option value="claude-opus-4-6">Opus 4.6</option>
         <option value="claude-sonnet-4-6">Sonnet 4.6</option>
         <option value="claude-sonnet-4-20250514">Sonnet 4</option>
         <option value="claude-haiku-4-5-20251001">Haiku 4.5</option>
+        <option value="__custom__">Custom…</option>
       </select>
+      <input class="custom-hours" id="model-custom" type="text" placeholder="model-name" title="Custom model name" style="display:none;width:130px">
     </div>
   </div>
 
@@ -338,6 +340,20 @@ const DASHBOARD_HTML = `<!DOCTYPE html>
     else if (currentView === 'discovers') loadDiscovers();
     else if (currentView === 'stats') loadStats();
     else loadTweetFiles();
+  }
+
+  function onModelSelectChange() {
+    const sel = document.getElementById('model-select');
+    const customInput = document.getElementById('model-custom');
+    customInput.style.display = sel.value === '__custom__' ? 'inline-block' : 'none';
+  }
+
+  function getSelectedModel() {
+    const sel = document.getElementById('model-select');
+    if (sel.value === '__custom__') {
+      return document.getElementById('model-custom').value.trim() || sel.value;
+    }
+    return sel.value;
   }
 
   function toUTC8(iso) {
@@ -629,7 +645,7 @@ const DASHBOARD_HTML = `<!DOCTYPE html>
       const res = await fetch('/api/analyze', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ hours, model: document.getElementById('model-select').value })
+        body: JSON.stringify({ hours, model: getSelectedModel() })
       });
       const data = await res.json();
       if (data.error) {

@@ -1,15 +1,7 @@
-const Anthropic = require("@anthropic-ai/sdk");
 const fs = require("fs");
 const path = require("path");
 const config = require("./config");
-
-const dotenvResult = require("dotenv").config({ path: path.join(__dirname, ".env") });
-if (dotenvResult.parsed) {
-  // Manually assign in case dotenv fails to set process.env (Windows edge case)
-  for (const [k, v] of Object.entries(dotenvResult.parsed)) {
-    if (!process.env[k]) process.env[k] = v;
-  }
-}
+const { callLLM, getProvider, resolveModel } = require("./llm");
 
 function log(msg) {
   const ts = new Date().toLocaleTimeString();
@@ -81,7 +73,7 @@ function buildTweetSummary(tweets) {
  */
 async function runAnalysis(hoursAgo, model) {
   hoursAgo = hoursAgo || config.analysis.analysisHours;
-  const useModel = model || config.analysis.model;
+  const useModel = model || resolveModel("LLM_ANALYSIS_MODEL", config.analysis.model);
 
   log(`Loading tweets from last ${hoursAgo} hours ...`);
   const tweets = loadTweetsSince(hoursAgo);
@@ -95,22 +87,18 @@ async function runAnalysis(hoursAgo, model) {
 
   const tweetSummary = buildTweetSummary(tweets);
 
-  const client = new Anthropic({ apiKey: process.env.ANTHROPIC_API_KEY });
+  log(`Calling LLM (provider=${getProvider()}, model=${useModel}) ...`);
 
-  log(`Calling Claude API (${useModel}) ...`);
-
-  const message = await client.messages.create({
-    model: useModel,
-    max_tokens: config.analysis.maxTokens,
-    messages: [
+  const analysisText = await callLLM(
+    useModel,
+    [
       {
         role: "user",
         content: `${config.analysis.prompt}\n\n---\n\n以下是最近 ${hoursAgo} 小时的 ${tweets.length} 条推文：\n\n${tweetSummary}`,
       },
     ],
-  });
-
-  const analysisText = message.content[0].text;
+    config.analysis.maxTokens,
+  );
 
   // 保存分析结果
   fs.mkdirSync(config.analysisDir, { recursive: true });

@@ -1,15 +1,8 @@
-const Anthropic = require("@anthropic-ai/sdk");
 const fs = require("fs");
 const path = require("path");
 const config = require("./config");
 const { launchBrowser, collectTweets, saveTweets, log } = require("./collect-timeline");
-
-const dotenvResult = require("dotenv").config({ path: path.join(__dirname, ".env") });
-if (dotenvResult.parsed) {
-  for (const [k, v] of Object.entries(dotenvResult.parsed)) {
-    if (!process.env[k]) process.env[k] = v;
-  }
-}
+const { callLLM, getProvider, resolveModel } = require("./llm");
 
 // ========== 用户评分系统 ==========
 
@@ -509,20 +502,19 @@ async function analyzeForDiscover(tweets) {
   const tweetUsers = tweets.map(t => t.user);
   const scoresSummary = buildScoresSummary(existingScores, tweetUsers);
 
-  const client = new Anthropic({ apiKey: process.env.ANTHROPIC_API_KEY });
   const discoverPrompt = config.discover.prompt;
+  const discoverModel = resolveModel("LLM_DISCOVER_MODEL", config.discover.model || config.analysis.model);
+  const discoverMaxTokens = config.discover.maxTokens || config.analysis.maxTokens;
 
   const userContent = `${discoverPrompt}${scoresSummary}\n\n---\n\n以下是从"为你推荐"采集到的 ${tweets.length} 条推文：\n\n${tweetSummary}`;
 
-  const message = await client.messages.create({
-    model: config.discover.model || config.analysis.model,
-    max_tokens: config.discover.maxTokens || config.analysis.maxTokens,
-    messages: [
-      { role: "user", content: userContent },
-    ],
-  });
+  log(`[discover] Calling LLM (provider=${getProvider()}, model=${discoverModel}) ...`);
 
-  const analysisText = message.content[0].text;
+  const analysisText = await callLLM(
+    discoverModel,
+    [{ role: "user", content: userContent }],
+    discoverMaxTokens,
+  );
 
   // 解析 LLM 输出中的评分
   const newScoreDeltas = parseScoresFromAnalysis(analysisText);
