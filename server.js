@@ -276,6 +276,7 @@ const DASHBOARD_HTML = `<!DOCTYPE html>
       <button class="analyze-btn" onclick="runAnalyze(null)">Go</button>
       <span class="label" style="margin-left:12px">Model:</span>
       <select class="model-select" id="model-select" onchange="onModelSelectChange()">
+        <option value="" id="auto-model-opt">Auto (from .env)</option>
         <option value="claude-opus-4-6">Opus 4.6</option>
         <option value="claude-sonnet-4-6">Sonnet 4.6</option>
         <option value="claude-sonnet-4-20250514">Sonnet 4</option>
@@ -356,9 +357,18 @@ const DASHBOARD_HTML = `<!DOCTYPE html>
   function getSelectedModel() {
     const sel = document.getElementById('model-select');
     if (sel.value === '__custom__') {
-      return document.getElementById('model-custom').value.trim() || sel.value;
+      return document.getElementById('model-custom').value.trim() || null;
     }
-    return sel.value;
+    return sel.value || null; // "" (Auto) → null → server uses resolveModel()
+  }
+
+  async function loadConfig() {
+    try {
+      const res = await fetch('/api/config');
+      const cfg = await res.json();
+      const autoOpt = document.getElementById('auto-model-opt');
+      if (autoOpt) autoOpt.textContent = 'Auto (' + cfg.analysisModel + ')';
+    } catch {}
   }
 
   function toUTC8(iso) {
@@ -676,6 +686,7 @@ const DASHBOARD_HTML = `<!DOCTYPE html>
 
   // Initial load
   loadAll();
+  loadConfig();
 </script>
 </body>
 </html>`;
@@ -694,6 +705,17 @@ const server = http.createServer((req, res) => {
   if (url.pathname === "/api/status") {
     res.writeHead(200, { "Content-Type": "application/json" });
     res.end(JSON.stringify(getStatus()));
+    return;
+  }
+
+  if (url.pathname === "/api/config") {
+    const { resolveModel } = require("./llm");
+    res.writeHead(200, { "Content-Type": "application/json" });
+    res.end(JSON.stringify({
+      provider: process.env.LLM_PROVIDER || "anthropic",
+      analysisModel: resolveModel("LLM_ANALYSIS_MODEL", config.analysis.model),
+      discoverModel: resolveModel("LLM_DISCOVER_MODEL", config.discover.model),
+    }));
     return;
   }
 
